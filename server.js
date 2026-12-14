@@ -7,14 +7,13 @@ const server = http.createServer(app);
 const io = new Server(server);
 
 // ==================== СОСТОЯНИЕ ИГРЫ ====================
-let players = {};          // { socketId: { nick, progress, color } }
-let gameState = 'waiting'; // waiting | playing | finished
-let finishOrder = [];      // ники в порядке финиша
+let players = {};
+let gameState = 'waiting';
+let finishOrder = [];
 let speedMultiplier = 1.0;
 let showQRonViewer = false;
 let backgroundImage = null;
 
-// Палитра цветов для игроков
 const colorPalette = [
   ['#ff416c', '#ff4b2b'],
   ['#4facfe', '#00f2fe'],
@@ -38,7 +37,6 @@ function getRandomColor() {
 io.on('connection', (socket) => {
   console.log('Подключен:', socket.id);
 
-  // Регистрация игрока
   socket.on('register', (nick, callback) => {
     if (gameState !== 'waiting') {
       return callback({ success: false, message: 'Игра уже началась!' });
@@ -70,7 +68,6 @@ io.on('connection', (socket) => {
     io.emit('gameState', { state: gameState, players: Object.values(players), finishOrder });
   });
 
-  // Старт игры (оператор)
   socket.on('startGame', () => {
     if (Object.keys(players).length === 0) return;
     gameState = 'playing';
@@ -79,7 +76,6 @@ io.on('connection', (socket) => {
     io.emit('gameState', { state: gameState, players: Object.values(players), finishOrder });
   });
 
-  // Сброс игры
   socket.on('resetGame', () => {
     gameState = 'waiting';
     players = {};
@@ -92,7 +88,6 @@ io.on('connection', (socket) => {
     io.emit('settingsUpdate', { speed: speedMultiplier, showQR: showQRonViewer, bg: backgroundImage });
   });
 
-  // Громкость от игрока
   socket.on('volume', (data) => {
     if (gameState !== 'playing' || !players[socket.id]) return;
     const increment = (data.volume / 255) * 1.5 * speedMultiplier;
@@ -110,7 +105,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Настройки от оператора
   socket.on('setSpeed', (value) => {
     speedMultiplier = parseFloat(value);
     io.emit('settingsUpdate', { speed: speedMultiplier, showQR: showQRonViewer, bg: backgroundImage });
@@ -126,7 +120,6 @@ io.on('connection', (socket) => {
     io.emit('settingsUpdate', { speed: speedMultiplier, showQR: showQRonViewer, bg: backgroundImage });
   });
 
-  // Отключение
   socket.on('disconnect', () => {
     if (players[socket.id]) {
       delete players[socket.id];
@@ -238,17 +231,14 @@ const operatorHTML = `<!DOCTYPE html>
     const count = document.getElementById('count');
     const qrBlock = document.getElementById('qrBlock');
     
-    // URL для QR
     const userUrl = window.location.origin + '/user';
     document.getElementById('qr').src = 'https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=' + encodeURIComponent(userUrl);
     document.getElementById('url').innerText = userUrl;
 
-    // Включить экран зрителей (открыть в новом окне)
     function openViewer() {
       window.open('/viewer', '_blank', 'noopener');
     }
 
-    // Показать/скрыть QR на экране зрителей
     let viewerQROn = false;
     function toggleViewerQR() {
       viewerQROn = !viewerQROn;
@@ -262,12 +252,10 @@ const operatorHTML = `<!DOCTYPE html>
       socket.emit('toggleViewerQR', viewerQROn);
     }
 
-    // Скрыть/показать локальный QR
     function toggleLocalQR() {
       qrBlock.classList.toggle('hidden');
     }
 
-    // Сброс
     function resetGame() {
       if (!confirm('Сбросить игру? Все участники будут удалены.')) return;
       socket.emit('resetGame');
@@ -277,7 +265,6 @@ const operatorHTML = `<!DOCTYPE html>
       document.getElementById('qrViewerBtn').innerHTML = '🔲 Показать QR на экране зрителей <span class="status-indicator status-off" id="qrStatus">ВЫКЛ</span>';
     }
 
-    // Ползунок скорости
     const speedSlider = document.getElementById('speedSlider');
     const speedValue = document.getElementById('speedValue');
     speedSlider.addEventListener('input', (e) => {
@@ -286,7 +273,6 @@ const operatorHTML = `<!DOCTYPE html>
       socket.emit('setSpeed', val);
     });
 
-    // Загрузка фона
     document.getElementById('bgInput').addEventListener('change', (e) => {
       const file = e.target.files[0];
       if (file) {
@@ -299,14 +285,12 @@ const operatorHTML = `<!DOCTYPE html>
       }
     });
 
-    // Старт
     startBtn.onclick = () => {
       socket.emit('startGame');
       startBtn.disabled = true;
       startBtn.innerText = '🔥 ИГРА ИДЁТ...';
     };
 
-    // Обновление списка игроков
     socket.on('playerList', (players) => {
       playerList.innerHTML = '';
       players.forEach(p => {
@@ -318,7 +302,6 @@ const operatorHTML = `<!DOCTYPE html>
       startBtn.disabled = players.length === 0 || startBtn.innerText.includes('ИДЁТ');
     });
 
-    // Синхронизация состояния
     socket.on('gameState', (data) => {
       if (data.state === 'playing') {
         startBtn.disabled = true;
@@ -348,7 +331,6 @@ const viewerHTML = `<!DOCTYPE html>
   }
   h1 { text-align: center; font-size: 3em; margin: 20px 0; text-shadow: 3px 3px 6px rgba(0,0,0,0.5); }
   
-  /* QR на экране зрителей */
   #viewerQR { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 40px; border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.8); z-index: 1000; text-align: center; display: none; }
   #viewerQR.show { display: block; animation: zoomIn 0.5s ease; }
   @keyframes zoomIn { from { opacity: 0; transform: translate(-50%, -50%) scale(0.5); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
@@ -358,13 +340,11 @@ const viewerHTML = `<!DOCTYPE html>
   .qr-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 999; display: none; }
   .qr-overlay.show { display: block; }
   
-  /* Случайное поле до старта */
   #randomField { position: relative; width: 100%; height: 500px; margin: 40px auto; max-width: 1200px; }
   .random-player { position: absolute; font-size: 50px; animation: float 3s ease-in-out infinite; text-shadow: 2px 2px 4px rgba(0,0,0,0.5); transition: all 1s ease; }
   .random-player .name { position: absolute; bottom: -25px; left: 50%; transform: translateX(-50%); font-size: 16px; font-weight: bold; white-space: nowrap; background: rgba(0,0,0,0.7); padding: 3px 10px; border-radius: 10px; }
   @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
   
-  /* Трек */
   #track { max-width: 1200px; margin: 40px auto; position: relative; display: none; }
   .finish-line { position: absolute; right: 0; top: 0; bottom: 0; width: 12px; background: repeating-linear-gradient(0deg, #fff, #fff 20px, #000 20px, #000 40px); box-shadow: 0 0 20px rgba(255,255,255,0.5); z-index: 10; }
   .player-bar { display: flex; align-items: center; margin-bottom: 18px; position: relative; transition: transform 0.3s; }
@@ -373,10 +353,23 @@ const viewerHTML = `<!DOCTYPE html>
   .bar-fill { height: 100%; width: 0%; transition: width 0.3s ease; border-radius: 25px; display: flex; align-items: center; justify-content: flex-end; padding-right: 15px; position: relative; }
   .bar-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent); animation: shimmer 2s infinite; }
   @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
-  .runner { font-size: 35px; animation: run 0.3s infinite; z-index: 1; position: relative; }
-  @keyframes run { 0%, 100% { transform: translateY(0); } 25% { transform: translateY(-3px) rotate(-5deg); } 75% { transform: translateY(-3px) rotate(5deg); } }
   
-  /* Топ-3 */
+  /* Бегун на треке - смотрит вправо (к финишу) */
+  .runner { 
+    font-size: 35px; 
+    animation: run 0.3s infinite; 
+    z-index: 1; 
+    position: relative;
+    display: inline-block;
+    transform: scaleX(1); /* Гарантируем направление вправо */
+  }
+  
+  @keyframes run { 
+    0%, 100% { transform: translateY(0) scaleX(1); } 
+    25% { transform: translateY(-3px) rotate(-5deg) scaleX(1); } 
+    75% { transform: translateY(-3px) rotate(5deg) scaleX(1); } 
+  }
+  
   .player-bar.top-1 { transform: scale(1.15); z-index: 5; }
   .player-bar.top-1 .bar-fill { box-shadow: 0 0 30px rgba(255,215,0,0.9), 0 0 60px rgba(255,215,0,0.5); }
   .player-bar.top-2 { transform: scale(1.1); z-index: 4; }
@@ -386,7 +379,6 @@ const viewerHTML = `<!DOCTYPE html>
   
   #waiting { text-align: center; font-size: 2.5em; margin-top: 150px; color: #888; }
   
-  /* Пьедестал */
   #podium { display: none; text-align: center; margin-top: 50px; }
   .podium-container { display: flex; justify-content: center; align-items: flex-end; height: 400px; margin-top: 40px; }
   .step { width: 200px; margin: 0 15px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border-radius: 20px 20px 0 0; padding-bottom: 30px; box-shadow: 0 10px 40px rgba(0,0,0,0.4); }
@@ -432,11 +424,9 @@ const viewerHTML = `<!DOCTYPE html>
     let currentState = 'waiting';
     let currentPlayers = [];
 
-    // URL для QR
     const userUrl = window.location.origin + '/user';
     document.getElementById('viewerQRImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(userUrl);
 
-    // Отрисовка случайного поля
     function renderRandomField(players) {
       randomField.innerHTML = '';
       players.forEach(p => {
@@ -444,14 +434,14 @@ const viewerHTML = `<!DOCTYPE html>
         div.className = 'random-player';
         div.style.left = p.randomPos.left + '%';
         div.style.top = p.randomPos.top + '%';
-        div.innerHTML = '🏃<span class="name" style="background:linear-gradient(135deg,' + p.color[0] + ',' + p.color[1] + ');">' + p.nick + '</span>';
+        // Случайное направление для разнообразия
+        const direction = Math.random() > 0.5 ? 1 : -1;
+        div.innerHTML = '<span style="display:inline-block;transform:scaleX(' + direction + ')">🏃</span><span class="name" style="background:linear-gradient(135deg,' + p.color[0] + ',' + p.color[1] + ');">' + p.nick + '</span>';
         randomField.appendChild(div);
       });
     }
 
-    // Отрисовка трека
     function renderTrack(players) {
-      // Сохраняем финишную линию
       track.innerHTML = '<div class="finish-line"></div>';
       playerElements = {};
       
@@ -467,7 +457,6 @@ const viewerHTML = `<!DOCTYPE html>
       updateTopThree(players);
     }
 
-    // Обновление топ-3
     function updateTopThree(players) {
       const sorted = [...players].sort((a, b) => b.progress - a.progress);
       Object.values(playerElements).forEach(el => {
@@ -478,7 +467,6 @@ const viewerHTML = `<!DOCTYPE html>
       if (sorted[2]) playerElements[sorted[2].nick]?.classList.add('top-3');
     }
 
-    // Пьедестал
     function renderPodium(players, finishOrder) {
       const sorted = [...players].sort((a, b) => b.progress - a.progress);
       const top3 = [
@@ -495,7 +483,6 @@ const viewerHTML = `<!DOCTYPE html>
       });
     }
 
-    // События от сервера
     socket.on('gameState', (data) => {
       currentState = data.state;
       currentPlayers = data.players;
@@ -691,7 +678,6 @@ const userHTML = `<!DOCTYPE html>
       }
     });
 
-    // Enter для отправки
     document.getElementById('nickInput').addEventListener('keypress', (e) => {
       if (e.key === 'Enter') register();
     });
@@ -699,12 +685,10 @@ const userHTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
-// ==================== МАРШРУТЫ ====================
 app.get('/', (req, res) => res.send(operatorHTML));
 app.get('/viewer', (req, res) => res.send(viewerHTML));
 app.get('/user', (req, res) => res.send(userHTML));
 
-// ==================== ЗАПУСК ====================
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
   console.log('\n🚀 Сервер запущен на порту ' + PORT);

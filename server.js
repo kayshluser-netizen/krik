@@ -325,11 +325,24 @@ const viewerHTML = `<!DOCTYPE html>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { 
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; 
-    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); 
-    color: white; min-height: 100vh; padding: 20px; overflow-x: hidden;
-    background-size: cover; background-position: center; background-attachment: fixed;
+    color: white; 
+    min-height: 100vh; 
+    padding: 20px; 
+    overflow-x: hidden;
+    /* Фон с беговой дорожкой */
+    background: 
+      linear-gradient(rgba(26, 26, 46, 0.85), rgba(22, 33, 62, 0.85)),
+      url('https://images.unsplash.com/photo-1552674605-db6ffd4facb5?w=1920&q=80') center/cover fixed;
   }
-  h1 { text-align: center; font-size: 3em; margin: 20px 0; text-shadow: 3px 3px 6px rgba(0,0,0,0.5); }
+  
+  h1 { 
+    text-align: center; 
+    font-size: 3em; 
+    margin: 20px 0; 
+    text-shadow: 3px 3px 6px rgba(0,0,0,0.8);
+    position: relative;
+    z-index: 1;
+  }
   
   #viewerQR { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 40px; border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.8); z-index: 1000; text-align: center; display: none; }
   #viewerQR.show { display: block; animation: zoomIn 0.5s ease; }
@@ -341,27 +354,27 @@ const viewerHTML = `<!DOCTYPE html>
   .qr-overlay.show { display: block; }
   
   #randomField { position: relative; width: 100%; height: 500px; margin: 40px auto; max-width: 1200px; }
-  .random-player { position: absolute; font-size: 50px; animation: float 3s ease-in-out infinite; text-shadow: 2px 2px 4px rgba(0,0,0,0.5); transition: all 1s ease; }
-  .random-player .name { position: absolute; bottom: -25px; left: 50%; transform: translateX(-50%); font-size: 16px; font-weight: bold; white-space: nowrap; background: rgba(0,0,0,0.7); padding: 3px 10px; border-radius: 10px; }
+  .random-player { position: absolute; font-size: 50px; animation: float 3s ease-in-out infinite; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); transition: all 1s ease; }
+  .random-player .name { position: absolute; bottom: -25px; left: 50%; transform: translateX(-50%); font-size: 16px; font-weight: bold; white-space: nowrap; background: rgba(0,0,0,0.8); padding: 3px 10px; border-radius: 10px; }
   @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
   
   #track { max-width: 1200px; margin: 40px auto; position: relative; display: none; }
   .finish-line { position: absolute; right: 0; top: 0; bottom: 0; width: 12px; background: repeating-linear-gradient(0deg, #fff, #fff 20px, #000 20px, #000 40px); box-shadow: 0 0 20px rgba(255,255,255,0.5); z-index: 10; }
   .player-bar { display: flex; align-items: center; margin-bottom: 18px; position: relative; transition: transform 0.3s; }
-  .nick { width: 180px; font-size: 22px; text-align: right; margin-right: 20px; font-weight: bold; text-shadow: 2px 2px 4px rgba(0,0,0,0.5); }
-  .bar-bg { flex: 1; height: 50px; background: rgba(255,255,255,0.1); border-radius: 25px; position: relative; overflow: hidden; box-shadow: inset 0 2px 10px rgba(0,0,0,0.3); margin-right: 20px; }
+  .nick { width: 180px; font-size: 22px; text-align: right; margin-right: 20px; font-weight: bold; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); }
+  .bar-bg { flex: 1; height: 50px; background: rgba(255,255,255,0.15); border-radius: 25px; position: relative; overflow: hidden; box-shadow: inset 0 2px 10px rgba(0,0,0,0.5), 0 0 15px rgba(0,0,0,0.3); margin-right: 20px; backdrop-filter: blur(5px); }
   .bar-fill { height: 100%; width: 0%; transition: width 0.3s ease; border-radius: 25px; display: flex; align-items: center; justify-content: flex-end; padding-right: 15px; position: relative; }
   .bar-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent); animation: shimmer 2s infinite; }
   @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
   
-  /* Бегун на треке - смотрит вправо (к финишу) */
   .runner { 
     font-size: 35px; 
     animation: run 0.3s infinite; 
     z-index: 1; 
     position: relative;
     display: inline-block;
-    transform: scaleX(1); /* Гарантируем направление вправо */
+    transform: scaleX(1);
+    filter: drop-shadow(2px 2px 4px rgba(0,0,0,0.5));
   }
   
   @keyframes run { 
@@ -377,11 +390,11 @@ const viewerHTML = `<!DOCTYPE html>
   .player-bar.top-3 { transform: scale(1.05); z-index: 3; }
   .player-bar.top-3 .bar-fill { box-shadow: 0 0 20px rgba(205,127,50,0.9), 0 0 40px rgba(205,127,50,0.5); }
   
-  #waiting { text-align: center; font-size: 2.5em; margin-top: 150px; color: #888; }
+  #waiting { text-align: center; font-size: 2.5em; margin-top: 150px; color: #fff; text-shadow: 3px 3px 6px rgba(0,0,0,0.8); }
   
   #podium { display: none; text-align: center; margin-top: 50px; }
   .podium-container { display: flex; justify-content: center; align-items: flex-end; height: 400px; margin-top: 40px; }
-  .step { width: 200px; margin: 0 15px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border-radius: 20px 20px 0 0; padding-bottom: 30px; box-shadow: 0 10px 40px rgba(0,0,0,0.4); }
+  .step { width: 200px; margin: 0 15px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border-radius: 20px 20px 0 0; padding-bottom: 30px; box-shadow: 0 10px 40px rgba(0,0,0,0.6); }
   .step-1 { height: 280px; background: linear-gradient(180deg, #ffd700, #ffaa00); color: black; animation: riseUp 1s ease 0.3s both; }
   .step-2 { height: 200px; background: linear-gradient(180deg, #e0e0e0, #a0a0a0); color: black; animation: riseUp 1s ease 0.2s both; }
   .step-3 { height: 150px; background: linear-gradient(180deg, #cd7f32, #8b4513); color: white; animation: riseUp 1s ease 0.1s both; }
@@ -390,7 +403,7 @@ const viewerHTML = `<!DOCTYPE html>
   @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
   .p-nick { font-size: 24px; font-weight: bold; word-break: break-word; padding: 0 10px; }
   .p-percent { font-size: 18px; margin-top: 8px; opacity: 0.9; font-weight: bold; }
-  h2 { font-size: 3em; margin-top: 50px; text-shadow: 3px 3px 6px rgba(0,0,0,0.5); }
+  h2 { font-size: 3em; margin-top: 50px; text-shadow: 3px 3px 6px rgba(0,0,0,0.8); }
 </style>
 </head>
 <body>
@@ -434,7 +447,6 @@ const viewerHTML = `<!DOCTYPE html>
         div.className = 'random-player';
         div.style.left = p.randomPos.left + '%';
         div.style.top = p.randomPos.top + '%';
-        // Случайное направление для разнообразия
         const direction = Math.random() > 0.5 ? 1 : -1;
         div.innerHTML = '<span style="display:inline-block;transform:scaleX(' + direction + ')">🏃</span><span class="name" style="background:linear-gradient(135deg,' + p.color[0] + ',' + p.color[1] + ');">' + p.nick + '</span>';
         randomField.appendChild(div);
@@ -527,15 +539,16 @@ const viewerHTML = `<!DOCTYPE html>
         overlay.classList.remove('show');
       }
       if (settings.bg) {
-        document.body.style.backgroundImage = 'url(' + settings.bg + ')';
+        document.body.style.background = 
+          'linear-gradient(rgba(26, 26, 46, 0.85), rgba(22, 33, 62, 0.85)), url(' + settings.bg + ') center/cover fixed';
       } else {
-        document.body.style.backgroundImage = 'none';
+        document.body.style.background = 
+          'linear-gradient(rgba(26, 26, 46, 0.85), rgba(22, 33, 62, 0.85)), url("https://images.unsplash.com/photo-1552674605-db6ffd4facb5?w=1920&q=80") center/cover fixed';
       }
     });
   </script>
 </body>
 </html>`;
-
 const userHTML = `<!DOCTYPE html>
 <html lang="ru">
 <head>

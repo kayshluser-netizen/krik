@@ -13,6 +13,7 @@ let finishOrder = [];
 let speedMultiplier = 1.0;
 let showQRonViewer = false;
 let backgroundImage = null;
+const MAX_PLAYERS = 20; // Максимум бегунов на экране
 
 const colorPalette = [
   ['#ff416c', '#ff4b2b'],
@@ -37,6 +38,9 @@ function getRandomColor() {
 io.on('connection', (socket) => {
   console.log('Подключен:', socket.id);
 
+  if (Object.keys(players).length >= MAX_PLAYERS) {
+  return callback({ success: false, message: 'Достигнут лимит участников (макс. ' + MAX_PLAYERS + ')!' });
+}
   socket.on('register', (nick, callback) => {
     if (gameState !== 'waiting') {
       return callback({ success: false, message: 'Игра уже началась!' });
@@ -209,7 +213,7 @@ const operatorHTML = `<!DOCTYPE html>
         </div>
         
         <div class="stats">
-          <h2>Участники <span class="count-badge" id="count">0</span></h2>
+          <h2>Участники <span class="count-badge" id="count">0</span> / 20</h2>
           <ul id="playerList"></ul>
         </div>
       </div>
@@ -323,12 +327,16 @@ const viewerHTML = `<!DOCTYPE html>
 <title>Зрители - Гонка</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { 
+    height: 100%;
+    overflow: hidden; /* Убираем скролл */
+  }
   body { 
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; 
     color: white; 
-    min-height: 100vh; 
-    padding: 20px; 
-    overflow-x: hidden;
+    padding: 15px 20px;
+    display: flex;
+    flex-direction: column;
     /* Фон с беговой дорожкой */
     background: 
       linear-gradient(rgba(26, 26, 46, 0.85), rgba(22, 33, 62, 0.85)),
@@ -337,11 +345,19 @@ const viewerHTML = `<!DOCTYPE html>
   
   h1 { 
     text-align: center; 
-    font-size: 3em; 
-    margin: 20px 0; 
+    font-size: clamp(1.5em, 4vh, 3em); 
+    margin-bottom: 10px;
     text-shadow: 3px 3px 6px rgba(0,0,0,0.8);
+    flex-shrink: 0;
+  }
+  
+  /* Главный контейнер - занимает всё оставшееся место */
+  #mainContent {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     position: relative;
-    z-index: 1;
   }
   
   #viewerQR { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: white; padding: 40px; border-radius: 20px; box-shadow: 0 20px 60px rgba(0,0,0,0.8); z-index: 1000; text-align: center; display: none; }
@@ -353,22 +369,109 @@ const viewerHTML = `<!DOCTYPE html>
   .qr-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 999; display: none; }
   .qr-overlay.show { display: block; }
   
-  #randomField { position: relative; width: 100%; height: 500px; margin: 40px auto; max-width: 1200px; }
-  .random-player { position: absolute; font-size: 50px; animation: float 3s ease-in-out infinite; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); transition: all 1s ease; }
-  .random-player .name { position: absolute; bottom: -25px; left: 50%; transform: translateX(-50%); font-size: 16px; font-weight: bold; white-space: nowrap; background: rgba(0,0,0,0.8); padding: 3px 10px; border-radius: 10px; }
+  /* Случайное поле */
+  #randomField { 
+    position: relative; 
+    width: 100%; 
+    flex: 1;
+    min-height: 0;
+  }
+  .random-player { 
+    position: absolute; 
+    font-size: clamp(30px, 4vh, 50px);
+    animation: float 3s ease-in-out infinite; 
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.8); 
+    transition: all 1s ease; 
+  }
+  .random-player .name { 
+    position: absolute; 
+    bottom: -22px; 
+    left: 50%; 
+    transform: translateX(-50%); 
+    font-size: clamp(12px, 1.5vh, 16px);
+    font-weight: bold; 
+    white-space: nowrap; 
+    background: rgba(0,0,0,0.8); 
+    padding: 2px 8px; 
+    border-radius: 8px; 
+  }
   @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
   
-  #track { max-width: 1200px; margin: 40px auto; position: relative; display: none; }
-  .finish-line { position: absolute; right: 0; top: 0; bottom: 0; width: 12px; background: repeating-linear-gradient(0deg, #fff, #fff 20px, #000 20px, #000 40px); box-shadow: 0 0 20px rgba(255,255,255,0.5); z-index: 10; }
-  .player-bar { display: flex; align-items: center; margin-bottom: 18px; position: relative; transition: transform 0.3s; }
-  .nick { width: 180px; font-size: 22px; text-align: right; margin-right: 20px; font-weight: bold; text-shadow: 2px 2px 4px rgba(0,0,0,0.8); }
-  .bar-bg { flex: 1; height: 50px; background: rgba(255,255,255,0.15); border-radius: 25px; position: relative; overflow: hidden; box-shadow: inset 0 2px 10px rgba(0,0,0,0.5), 0 0 15px rgba(0,0,0,0.3); margin-right: 20px; backdrop-filter: blur(5px); }
-  .bar-fill { height: 100%; width: 0%; transition: width 0.3s ease; border-radius: 25px; display: flex; align-items: center; justify-content: flex-end; padding-right: 15px; position: relative; }
+  /* Трек - flex-контейнер, распределяет место равномерно */
+  #track { 
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    position: relative;
+    min-height: 0;
+    padding-right: 20px; /* Место для финишной линии */
+    display: none;
+  }
+  
+  .finish-line { 
+    position: absolute; 
+    right: 0; 
+    top: 0; 
+    bottom: 0; 
+    width: 12px; 
+    background: repeating-linear-gradient(0deg, #fff, #fff 20px, #000 20px, #000 40px); 
+    box-shadow: 0 0 20px rgba(255,255,255,0.5); 
+    z-index: 10; 
+  }
+  
+  /* Каждая строка бегуна - равная доля высоты */
+  .player-bar { 
+    display: flex; 
+    align-items: center; 
+    flex: 1;
+    min-height: 0;
+    position: relative; 
+    transition: transform 0.3s;
+  }
+  
+  .nick { 
+    width: 150px; 
+    font-size: clamp(12px, 2vh, 22px);
+    text-align: right; 
+    margin-right: 15px; 
+    font-weight: bold; 
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  
+  .bar-bg { 
+    flex: 1; 
+    height: 70%; /* Высота полоски относительно строки */
+    max-height: 50px;
+    min-height: 20px;
+    background: rgba(255,255,255,0.15); 
+    border-radius: 25px; 
+    position: relative; 
+    overflow: hidden;
+    box-shadow: inset 0 2px 10px rgba(0,0,0,0.5), 0 0 15px rgba(0,0,0,0.3); 
+    backdrop-filter: blur(5px);
+  }
+  
+  .bar-fill { 
+    height: 100%; 
+    width: 0%; 
+    transition: width 0.3s ease; 
+    border-radius: 25px; 
+    display: flex; 
+    align-items: center; 
+    justify-content: flex-end; 
+    padding-right: 10px; 
+    position: relative; 
+  }
   .bar-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent); animation: shimmer 2s infinite; }
   @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
   
   .runner { 
-    font-size: 35px; 
+    font-size: clamp(20px, 3vh, 35px);
     animation: run 0.3s infinite; 
     z-index: 1; 
     position: relative;
@@ -383,27 +486,62 @@ const viewerHTML = `<!DOCTYPE html>
     75% { transform: translateY(-3px) rotate(5deg) scaleX(1); } 
   }
   
-  .player-bar.top-1 { transform: scale(1.15); z-index: 5; }
-  .player-bar.top-1 .bar-fill { box-shadow: 0 0 30px rgba(255,215,0,0.9), 0 0 60px rgba(255,215,0,0.5); }
-  .player-bar.top-2 { transform: scale(1.1); z-index: 4; }
-  .player-bar.top-2 .bar-fill { box-shadow: 0 0 25px rgba(192,192,192,0.9), 0 0 50px rgba(192,192,192,0.5); }
-  .player-bar.top-3 { transform: scale(1.05); z-index: 3; }
-  .player-bar.top-3 .bar-fill { box-shadow: 0 0 20px rgba(205,127,50,0.9), 0 0 40px rgba(205,127,50,0.5); }
+  /* Топ-3 - масштабирование меньше, чтобы не вылезало */
+  .player-bar.top-1 { transform: scale(1.08); z-index: 5; }
+  .player-bar.top-1 .bar-fill { box-shadow: 0 0 25px rgba(255,215,0,0.9), 0 0 50px rgba(255,215,0,0.5); }
+  .player-bar.top-2 { transform: scale(1.05); z-index: 4; }
+  .player-bar.top-2 .bar-fill { box-shadow: 0 0 20px rgba(192,192,192,0.9), 0 0 40px rgba(192,192,192,0.5); }
+  .player-bar.top-3 { transform: scale(1.03); z-index: 3; }
+  .player-bar.top-3 .bar-fill { box-shadow: 0 0 15px rgba(205,127,50,0.9), 0 0 30px rgba(205,127,50,0.5); }
   
-  #waiting { text-align: center; font-size: 2.5em; margin-top: 150px; color: #fff; text-shadow: 3px 3px 6px rgba(0,0,0,0.8); }
+  #waiting { 
+    text-align: center; 
+    font-size: clamp(1.5em, 4vh, 2.5em);
+    color: #fff; 
+    text-shadow: 3px 3px 6px rgba(0,0,0,0.8);
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
   
-  #podium { display: none; text-align: center; margin-top: 50px; }
-  .podium-container { display: flex; justify-content: center; align-items: flex-end; height: 400px; margin-top: 40px; }
-  .step { width: 200px; margin: 0 15px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border-radius: 20px 20px 0 0; padding-bottom: 30px; box-shadow: 0 10px 40px rgba(0,0,0,0.6); }
-  .step-1 { height: 280px; background: linear-gradient(180deg, #ffd700, #ffaa00); color: black; animation: riseUp 1s ease 0.3s both; }
-  .step-2 { height: 200px; background: linear-gradient(180deg, #e0e0e0, #a0a0a0); color: black; animation: riseUp 1s ease 0.2s both; }
-  .step-3 { height: 150px; background: linear-gradient(180deg, #cd7f32, #8b4513); color: white; animation: riseUp 1s ease 0.1s both; }
+  /* Пьедестал */
+  #podium { 
+    display: none; 
+    text-align: center; 
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 0;
+  }
+  .podium-container { 
+    display: flex; 
+    justify-content: center; 
+    align-items: flex-end; 
+    height: 60vh; 
+    max-height: 400px;
+    margin: 20px auto;
+  }
+  .step { 
+    width: clamp(120px, 15vw, 200px);
+    margin: 0 10px; 
+    display: flex; 
+    flex-direction: column; 
+    align-items: center; 
+    justify-content: flex-end; 
+    border-radius: 20px 20px 0 0; 
+    padding-bottom: 20px; 
+    box-shadow: 0 10px 40px rgba(0,0,0,0.6); 
+  }
+  .step-1 { height: 70%; background: linear-gradient(180deg, #ffd700, #ffaa00); color: black; animation: riseUp 1s ease 0.3s both; }
+  .step-2 { height: 50%; background: linear-gradient(180deg, #e0e0e0, #a0a0a0); color: black; animation: riseUp 1s ease 0.2s both; }
+  .step-3 { height: 35%; background: linear-gradient(180deg, #cd7f32, #8b4513); color: white; animation: riseUp 1s ease 0.1s both; }
   @keyframes riseUp { from { transform: translateY(100px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-  .medal { font-size: 70px; margin-bottom: 15px; animation: bounce 1s infinite; }
+  .medal { font-size: clamp(40px, 6vh, 70px); margin-bottom: 10px; animation: bounce 1s infinite; }
   @keyframes bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-  .p-nick { font-size: 24px; font-weight: bold; word-break: break-word; padding: 0 10px; }
-  .p-percent { font-size: 18px; margin-top: 8px; opacity: 0.9; font-weight: bold; }
-  h2 { font-size: 3em; margin-top: 50px; text-shadow: 3px 3px 6px rgba(0,0,0,0.8); }
+  .p-nick { font-size: clamp(16px, 2.2vh, 24px); font-weight: bold; word-break: break-word; padding: 0 10px; }
+  .p-percent { font-size: clamp(14px, 1.8vh, 18px); margin-top: 5px; opacity: 0.9; font-weight: bold; }
+  h2 { font-size: clamp(1.5em, 4vh, 3em); text-shadow: 3px 3px 6px rgba(0,0,0,0.8); flex-shrink: 0; }
 </style>
 </head>
 <body>
@@ -416,13 +554,15 @@ const viewerHTML = `<!DOCTYPE html>
   
   <h1>🏁 КРИЧИ-БЕГИ 🏁</h1>
   
-  <div id="waiting">⏳ Ожидание начала игры...</div>
-  <div id="randomField"></div>
-  <div id="track"><div class="finish-line"></div></div>
-  
-  <div id="podium">
-    <h2>🏆 РЕЗУЛЬТАТЫ 🏆</h2>
-    <div class="podium-container" id="podiumContainer"></div>
+  <div id="mainContent">
+    <div id="waiting">⏳ Ожидание начала игры...</div>
+    <div id="randomField"></div>
+    <div id="track"><div class="finish-line"></div></div>
+    
+    <div id="podium">
+      <h2>🏆 РЕЗУЛЬТАТЫ 🏆</h2>
+      <div class="podium-container" id="podiumContainer"></div>
+    </div>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
@@ -442,6 +582,7 @@ const viewerHTML = `<!DOCTYPE html>
 
     function renderRandomField(players) {
       randomField.innerHTML = '';
+      randomField.style.display = 'block';
       players.forEach(p => {
         const div = document.createElement('div');
         div.className = 'random-player';
@@ -500,7 +641,7 @@ const viewerHTML = `<!DOCTYPE html>
       currentPlayers = data.players;
       
       if (data.state === 'waiting') {
-        waiting.style.display = 'block';
+        waiting.style.display = 'flex';
         randomField.style.display = 'block';
         track.style.display = 'none';
         podium.style.display = 'none';
@@ -508,12 +649,14 @@ const viewerHTML = `<!DOCTYPE html>
       } else if (data.state === 'playing') {
         waiting.style.display = 'none';
         randomField.style.display = 'none';
-        track.style.display = 'block';
+        track.style.display = 'flex';
         podium.style.display = 'none';
         renderTrack(data.players);
       } else if (data.state === 'finished') {
+        waiting.style.display = 'none';
+        randomField.style.display = 'none';
         track.style.display = 'none';
-        podium.style.display = 'block';
+        podium.style.display = 'flex';
         renderPodium(data.players, data.finishOrder);
       }
     });

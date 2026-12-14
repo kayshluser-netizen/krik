@@ -13,7 +13,8 @@ let finishOrder = [];
 let speedMultiplier = 1.0;
 let showQRonViewer = false;
 let backgroundImage = null;
-const MAX_PLAYERS = 20; // Максимум бегунов на экране
+let showAllResults = false; // Показывать ли все результаты на viewer
+const MAX_PLAYERS = 20;
 
 const colorPalette = [
   ['#ff416c', '#ff4b2b'],
@@ -38,15 +39,16 @@ function getRandomColor() {
 io.on('connection', (socket) => {
   console.log('Подключен:', socket.id);
 
-  if (Object.keys(players).length >= MAX_PLAYERS) {
-  return callback({ success: false, message: 'Достигнут лимит участников (макс. ' + MAX_PLAYERS + ')!' });
-}
   socket.on('register', (nick, callback) => {
     if (gameState !== 'waiting') {
       return callback({ success: false, message: 'Игра уже началась!' });
     }
     const trimmed = nick.trim();
     if (!trimmed) return callback({ success: false, message: 'Введите ник!' });
+    
+    if (Object.keys(players).length >= MAX_PLAYERS) {
+      return callback({ success: false, message: 'Достигнут лимит участников (макс. ' + MAX_PLAYERS + ')!' });
+    }
     
     const taken = Object.values(players).some(p => p.nick === trimmed);
     if (taken) {
@@ -76,20 +78,50 @@ io.on('connection', (socket) => {
     if (Object.keys(players).length === 0) return;
     gameState = 'playing';
     finishOrder = [];
+    showAllResults = false;
     Object.keys(players).forEach(id => players[id].progress = 0);
     io.emit('gameState', { state: gameState, players: Object.values(players), finishOrder });
+    io.emit('resultsMode', { showAll: false });
   });
 
+  // СБРОС — игроки остаются, только обнуляем прогресс
   socket.on('resetGame', () => {
+    gameState = 'waiting';
+    finishOrder = [];
+    showAllResults = false;
+    speedMultiplier = 1.0;
+    showQRonViewer = false;
+    backgroundImage = null;
+    
+    // Обнуляем прогресс, но НЕ удаляем игроков
+    Object.keys(players).forEach(id => {
+      players[id].progress = 0;
+      // Новые случайные позиции для красивого "разброса"
+      players[id].randomPos = {
+        left: Math.random() * 80 + 5,
+        top: Math.random() * 70 + 10
+      };
+    });
+    
+    io.emit('gameState', { state: gameState, players: Object.values(players), finishOrder: [] });
+    io.emit('playerList', Object.values(players));
+    io.emit('settingsUpdate', { speed: speedMultiplier, showQR: showQRonViewer, bg: backgroundImage });
+    io.emit('resultsMode', { showAll: false });
+  });
+
+  // Полный сброс — удаляет всех игроков
+  socket.on('fullReset', () => {
     gameState = 'waiting';
     players = {};
     finishOrder = [];
+    showAllResults = false;
     speedMultiplier = 1.0;
     showQRonViewer = false;
     backgroundImage = null;
     io.emit('gameState', { state: gameState, players: [], finishOrder: [] });
     io.emit('playerList', []);
     io.emit('settingsUpdate', { speed: speedMultiplier, showQR: showQRonViewer, bg: backgroundImage });
+    io.emit('resultsMode', { showAll: false });
   });
 
   socket.on('volume', (data) => {
@@ -124,6 +156,12 @@ io.on('connection', (socket) => {
     io.emit('settingsUpdate', { speed: speedMultiplier, showQR: showQRonViewer, bg: backgroundImage });
   });
 
+  // Переключение режима результатов
+  socket.on('toggleAllResults', () => {
+    showAllResults = !showAllResults;
+    io.emit('resultsMode', { showAll: showAllResults });
+  });
+
   socket.on('disconnect', () => {
     if (players[socket.id]) {
       delete players[socket.id];
@@ -156,12 +194,14 @@ const operatorHTML = `<!DOCTYPE html>
   .controls { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 25px; }
   button { padding: 14px 22px; font-size: 15px; border: none; border-radius: 12px; cursor: pointer; font-weight: bold; transition: all 0.3s; box-shadow: 0 4px 15px rgba(0,0,0,0.2); }
   button:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(0,0,0,0.3); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
   .btn-start { background: linear-gradient(135deg, #28a745, #20c997); color: white; }
-  .btn-start:disabled { background: #555; cursor: not-allowed; opacity: 0.6; }
   .btn-qr { background: linear-gradient(135deg, #6c757d, #495057); color: white; }
   .btn-qr-viewer { background: linear-gradient(135deg, #17a2b8, #138496); color: white; }
   .btn-reset { background: linear-gradient(135deg, #dc3545, #c82333); color: white; }
+  .btn-full-reset { background: linear-gradient(135deg, #721c24, #5a141c); color: white; font-size: 13px; padding: 10px 15px; }
   .btn-viewer { background: linear-gradient(135deg, #007bff, #0056b3); color: white; }
+  .btn-results { background: linear-gradient(135deg, #ffc107, #e0a800); color: black; }
   .speed-control, .bg-upload { margin: 20px 0; padding: 20px; background: rgba(255,255,255,0.1); border-radius: 15px; text-align: center; }
   .speed-control label { display: block; font-size: 18px; margin-bottom: 10px; font-weight: bold; }
   .speed-slider { width: 100%; height: 8px; border-radius: 5px; background: rgba(255,255,255,0.2); outline: none; -webkit-appearance: none; }
@@ -181,6 +221,7 @@ const operatorHTML = `<!DOCTYPE html>
   .status-indicator { display: inline-block; padding: 3px 10px; border-radius: 10px; font-size: 12px; margin-left: 8px; font-weight: bold; }
   .status-on { background: #28a745; color: white; }
   .status-off { background: #6c757d; color: white; }
+  .reset-row { display: flex; gap: 10px; justify-content: center; margin-top: 15px; }
 </style>
 </head>
 <body>
@@ -194,7 +235,10 @@ const operatorHTML = `<!DOCTYPE html>
             🔲 Показать QR на экране зрителей
             <span class="status-indicator status-off" id="qrStatus">ВЫКЛ</span>
           </button>
-          <button class="btn-reset" onclick="resetGame()">🔄 Сброс</button>
+          <button class="btn-results" id="resultsBtn" onclick="toggleAllResults()" disabled>
+            📊 Общие результаты
+            <span class="status-indicator status-off" id="resultsStatus">ВЫКЛ</span>
+          </button>
         </div>
 
         <div class="speed-control">
@@ -210,6 +254,11 @@ const operatorHTML = `<!DOCTYPE html>
         
         <div style="text-align: center; margin: 25px 0;">
           <button class="btn-start" id="startBtn" disabled>▶️ НАЧАТЬ ИГРУ</button>
+        </div>
+
+        <div class="reset-row">
+          <button class="btn-reset" onclick="resetGame()">🔄 Сброс (игроки остаются)</button>
+          <button class="btn-full-reset" onclick="fullReset()">🗑️ Полный сброс (удалить всех)</button>
         </div>
         
         <div class="stats">
@@ -231,6 +280,7 @@ const operatorHTML = `<!DOCTYPE html>
   <script>
     const socket = io();
     const startBtn = document.getElementById('startBtn');
+    const resultsBtn = document.getElementById('resultsBtn');
     const playerList = document.getElementById('playerList');
     const count = document.getElementById('count');
     const qrBlock = document.getElementById('qrBlock');
@@ -247,7 +297,6 @@ const operatorHTML = `<!DOCTYPE html>
     function toggleViewerQR() {
       viewerQROn = !viewerQROn;
       const btn = document.getElementById('qrViewerBtn');
-      const status = document.getElementById('qrStatus');
       if (viewerQROn) {
         btn.innerHTML = '🔲 Скрыть QR на экране зрителей <span class="status-indicator status-on">ВКЛ</span>';
       } else {
@@ -256,17 +305,40 @@ const operatorHTML = `<!DOCTYPE html>
       socket.emit('toggleViewerQR', viewerQROn);
     }
 
+    let allResultsOn = false;
+    function toggleAllResults() {
+      allResultsOn = !allResultsOn;
+      const btn = document.getElementById('resultsBtn');
+      if (allResultsOn) {
+        btn.innerHTML = '📊 Только топ-3 <span class="status-indicator status-on">ВКЛ</span>';
+      } else {
+        btn.innerHTML = '📊 Общие результаты <span class="status-indicator status-off">ВЫКЛ</span>';
+      }
+      socket.emit('toggleAllResults');
+    }
+
     function toggleLocalQR() {
       qrBlock.classList.toggle('hidden');
     }
 
     function resetGame() {
-      if (!confirm('Сбросить игру? Все участники будут удалены.')) return;
+      if (!confirm('Сбросить игру? Игроки останутся, прогресс обнулится.')) return;
       socket.emit('resetGame');
-      startBtn.disabled = true;
-      startBtn.innerText = '▶️ НАЧАТЬ ИГРУ';
       viewerQROn = false;
-      document.getElementById('qrViewerBtn').innerHTML = '🔲 Показать QR на экране зрителей <span class="status-indicator status-off" id="qrStatus">ВЫКЛ</span>';
+      allResultsOn = false;
+      document.getElementById('qrViewerBtn').innerHTML = '🔲 Показать QR на экране зрителей <span class="status-indicator status-off">ВЫКЛ</span>';
+      document.getElementById('resultsBtn').innerHTML = '📊 Общие результаты <span class="status-indicator status-off">ВЫКЛ</span>';
+      resultsBtn.disabled = true;
+    }
+
+    function fullReset() {
+      if (!confirm('УДАЛИТЬ ВСЕХ игроков? Это действие нельзя отменить!')) return;
+      socket.emit('fullReset');
+      viewerQROn = false;
+      allResultsOn = false;
+      document.getElementById('qrViewerBtn').innerHTML = '🔲 Показать QR на экране зрителей <span class="status-indicator status-off">ВЫКЛ</span>';
+      document.getElementById('resultsBtn').innerHTML = '📊 Общие результаты <span class="status-indicator status-off">ВЫКЛ</span>';
+      resultsBtn.disabled = true;
     }
 
     const speedSlider = document.getElementById('speedSlider');
@@ -291,8 +363,6 @@ const operatorHTML = `<!DOCTYPE html>
 
     startBtn.onclick = () => {
       socket.emit('startGame');
-      startBtn.disabled = true;
-      startBtn.innerText = '🔥 ИГРА ИДЁТ...';
     };
 
     socket.on('playerList', (players) => {
@@ -303,16 +373,23 @@ const operatorHTML = `<!DOCTYPE html>
         playerList.appendChild(li);
       });
       count.innerText = players.length;
-      startBtn.disabled = players.length === 0 || startBtn.innerText.includes('ИДЁТ');
     });
 
     socket.on('gameState', (data) => {
       if (data.state === 'playing') {
         startBtn.disabled = true;
         startBtn.innerText = '🔥 ИГРА ИДЁТ...';
+        resultsBtn.disabled = true;
       } else if (data.state === 'waiting') {
         startBtn.disabled = data.players.length === 0;
         startBtn.innerText = '▶️ НАЧАТЬ ИГРУ';
+        resultsBtn.disabled = true;
+        allResultsOn = false;
+        document.getElementById('resultsBtn').innerHTML = '📊 Общие результаты <span class="status-indicator status-off">ВЫКЛ</span>';
+      } else if (data.state === 'finished') {
+        startBtn.disabled = true;
+        startBtn.innerText = '🏁 ИГРА ОКОНЧЕНА';
+        resultsBtn.disabled = false;
       }
     });
   </script>
@@ -329,7 +406,7 @@ const viewerHTML = `<!DOCTYPE html>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { 
     height: 100%;
-    overflow: hidden; /* Убираем скролл */
+    overflow: hidden;
   }
   body { 
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; 
@@ -337,7 +414,6 @@ const viewerHTML = `<!DOCTYPE html>
     padding: 15px 20px;
     display: flex;
     flex-direction: column;
-    /* Фон с беговой дорожкой */
     background: 
       linear-gradient(rgba(26, 26, 46, 0.85), rgba(22, 33, 62, 0.85)),
       url('https://images.unsplash.com/photo-1552674605-db6ffd4facb5?w=1920&q=80') center/cover fixed;
@@ -351,7 +427,6 @@ const viewerHTML = `<!DOCTYPE html>
     flex-shrink: 0;
   }
   
-  /* Главный контейнер - занимает всё оставшееся место */
   #mainContent {
     flex: 1;
     display: flex;
@@ -369,12 +444,12 @@ const viewerHTML = `<!DOCTYPE html>
   .qr-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 999; display: none; }
   .qr-overlay.show { display: block; }
   
-  /* Случайное поле */
   #randomField { 
     position: relative; 
     width: 100%; 
     flex: 1;
     min-height: 0;
+    display: none;
   }
   .random-player { 
     position: absolute; 
@@ -397,16 +472,14 @@ const viewerHTML = `<!DOCTYPE html>
   }
   @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
   
-  /* Трек - flex-контейнер, распределяет место равномерно */
   #track { 
     flex: 1;
-    display: flex;
+    display: none;
     flex-direction: column;
     justify-content: space-around;
     position: relative;
     min-height: 0;
-    padding-right: 20px; /* Место для финишной линии */
-    display: none;
+    padding-right: 20px;
   }
   
   .finish-line { 
@@ -420,7 +493,6 @@ const viewerHTML = `<!DOCTYPE html>
     z-index: 10; 
   }
   
-  /* Каждая строка бегуна - равная доля высоты */
   .player-bar { 
     display: flex; 
     align-items: center; 
@@ -445,7 +517,7 @@ const viewerHTML = `<!DOCTYPE html>
   
   .bar-bg { 
     flex: 1; 
-    height: 70%; /* Высота полоски относительно строки */
+    height: 70%;
     max-height: 50px;
     min-height: 20px;
     background: rgba(255,255,255,0.15); 
@@ -470,23 +542,23 @@ const viewerHTML = `<!DOCTYPE html>
   .bar-fill::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent); animation: shimmer 2s infinite; }
   @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
   
-  .runner { 
-    font-size: clamp(20px, 3vh, 35px);
-    animation: run 0.3s infinite; 
-    z-index: 1; 
-    position: relative;
-    display: inline-block;
-    transform: scaleX(1);
-    filter: drop-shadow(2px 2px 4px rgba(0,0,0,0.5));
-  }
+.runner { 
+  font-size: clamp(20px, 3vh, 35px);
+  animation: run 0.3s infinite; 
+  z-index: 1; 
+  position: relative;
+  display: inline-block;
+  /* Зеркально отражаем, чтобы смотрел вправо */
+  transform: scaleX(-1);
+  filter: drop-shadow(2px 2px 4px rgba(0,0,0,0.5));
+}
+
+@keyframes run { 
+  0%, 100% { transform: translateY(0) scaleX(-1); } 
+  25% { transform: translateY(-3px) rotate(-5deg) scaleX(-1); } 
+  75% { transform: translateY(-3px) rotate(5deg) scaleX(-1); } 
+}
   
-  @keyframes run { 
-    0%, 100% { transform: translateY(0) scaleX(1); } 
-    25% { transform: translateY(-3px) rotate(-5deg) scaleX(1); } 
-    75% { transform: translateY(-3px) rotate(5deg) scaleX(1); } 
-  }
-  
-  /* Топ-3 - масштабирование меньше, чтобы не вылезало */
   .player-bar.top-1 { transform: scale(1.08); z-index: 5; }
   .player-bar.top-1 .bar-fill { box-shadow: 0 0 25px rgba(255,215,0,0.9), 0 0 50px rgba(255,215,0,0.5); }
   .player-bar.top-2 { transform: scale(1.05); z-index: 4; }
@@ -500,7 +572,7 @@ const viewerHTML = `<!DOCTYPE html>
     color: #fff; 
     text-shadow: 3px 3px 6px rgba(0,0,0,0.8);
     flex: 1;
-    display: flex;
+    display: none;
     align-items: center;
     justify-content: center;
   }
@@ -542,6 +614,92 @@ const viewerHTML = `<!DOCTYPE html>
   .p-nick { font-size: clamp(16px, 2.2vh, 24px); font-weight: bold; word-break: break-word; padding: 0 10px; }
   .p-percent { font-size: clamp(14px, 1.8vh, 18px); margin-top: 5px; opacity: 0.9; font-weight: bold; }
   h2 { font-size: clamp(1.5em, 4vh, 3em); text-shadow: 3px 3px 6px rgba(0,0,0,0.8); flex-shrink: 0; }
+  
+  /* Таблица всех результатов */
+  #allResults {
+    display: none;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .results-title {
+    text-align: center;
+    font-size: clamp(1.5em, 4vh, 2.5em);
+    margin: 10px 0 15px;
+    text-shadow: 3px 3px 6px rgba(0,0,0,0.8);
+    flex-shrink: 0;
+  }
+  .results-list {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    min-height: 0;
+    gap: 4px;
+  }
+  .result-row {
+    display: flex;
+    align-items: center;
+    background: rgba(255,255,255,0.1);
+    backdrop-filter: blur(5px);
+    border-radius: 12px;
+    padding: 8px 15px;
+    flex: 1;
+    min-height: 0;
+    animation: slideIn 0.5s ease;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.3);
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-30px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .result-place {
+    font-size: clamp(18px, 3vh, 32px);
+    font-weight: bold;
+    width: 70px;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  .result-place.gold { color: #ffd700; text-shadow: 0 0 15px rgba(255,215,0,0.8); }
+  .result-place.silver { color: #e0e0e0; text-shadow: 0 0 15px rgba(224,224,224,0.8); }
+  .result-place.bronze { color: #cd7f32; text-shadow: 0 0 15px rgba(205,127,50,0.8); }
+  .result-color {
+    width: clamp(25px, 3vh, 40px);
+    height: clamp(25px, 3vh, 40px);
+    border-radius: 50%;
+    margin-right: 15px;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+  .result-nick {
+    font-size: clamp(14px, 2.2vh, 22px);
+    font-weight: bold;
+    flex: 1;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .result-percent {
+    font-size: clamp(14px, 2vh, 20px);
+    font-weight: bold;
+    margin-left: 15px;
+    color: #ffd700;
+    flex-shrink: 0;
+  }
+  .result-row.top-1 {
+    background: linear-gradient(90deg, rgba(255,215,0,0.3), rgba(255,215,0,0.1));
+    box-shadow: 0 0 25px rgba(255,215,0,0.6);
+  }
+  .result-row.top-2 {
+    background: linear-gradient(90deg, rgba(192,192,192,0.3), rgba(192,192,192,0.1));
+    box-shadow: 0 0 20px rgba(192,192,192,0.5);
+  }
+  .result-row.top-3 {
+    background: linear-gradient(90deg, rgba(205,127,50,0.3), rgba(205,127,50,0.1));
+    box-shadow: 0 0 15px rgba(205,127,50,0.5);
+  }
 </style>
 </head>
 <body>
@@ -563,6 +721,11 @@ const viewerHTML = `<!DOCTYPE html>
       <h2>🏆 РЕЗУЛЬТАТЫ 🏆</h2>
       <div class="podium-container" id="podiumContainer"></div>
     </div>
+    
+    <div id="allResults">
+      <h2 class="results-title">📊 ОБЩИЕ РЕЗУЛЬТАТЫ</h2>
+      <div class="results-list" id="resultsList"></div>
+    </div>
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
@@ -571,18 +734,29 @@ const viewerHTML = `<!DOCTYPE html>
     const track = document.getElementById('track');
     const randomField = document.getElementById('randomField');
     const podium = document.getElementById('podium');
+    const allResults = document.getElementById('allResults');
     const waiting = document.getElementById('waiting');
     const podiumContainer = document.getElementById('podiumContainer');
+    const resultsList = document.getElementById('resultsList');
     let playerElements = {};
     let currentState = 'waiting';
     let currentPlayers = [];
+    let currentFinishOrder = [];
+    let showAll = false;
 
     const userUrl = window.location.origin + '/user';
     document.getElementById('viewerQRImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(userUrl);
 
+    function hideAll() {
+      waiting.style.display = 'none';
+      randomField.style.display = 'none';
+      track.style.display = 'none';
+      podium.style.display = 'none';
+      allResults.style.display = 'none';
+    }
+
     function renderRandomField(players) {
       randomField.innerHTML = '';
-      randomField.style.display = 'block';
       players.forEach(p => {
         const div = document.createElement('div');
         div.className = 'random-player';
@@ -636,28 +810,65 @@ const viewerHTML = `<!DOCTYPE html>
       });
     }
 
+    function renderAllResults(players, finishOrder) {
+      // Сортируем: сначала по порядку финиша (кто добежал), потом по прогрессу
+      const sorted = [...players].sort((a, b) => {
+        const aIdx = finishOrder.indexOf(a.nick);
+        const bIdx = finishOrder.indexOf(b.nick);
+        if (aIdx !== -1 && bIdx !== -1) return aIdx - bIdx;
+        if (aIdx !== -1) return -1;
+        if (bIdx !== -1) return 1;
+        return b.progress - a.progress;
+      });
+      
+      resultsList.innerHTML = '';
+      sorted.forEach((p, idx) => {
+        const row = document.createElement('div');
+        row.className = 'result-row';
+        if (idx === 0) row.classList.add('top-1');
+        else if (idx === 1) row.classList.add('top-2');
+        else if (idx === 2) row.classList.add('top-3');
+        
+        const placeClass = idx === 0 ? 'gold' : (idx === 1 ? 'silver' : (idx === 2 ? 'bronze' : ''));
+        const placeIcon = idx === 0 ? '🥇' : (idx === 1 ? '🥈' : (idx === 2 ? '🥉' : (idx + 1)));
+        
+        row.innerHTML = 
+          '<div class="result-place ' + placeClass + '">' + placeIcon + '</div>' +
+          '<div class="result-color" style="background:linear-gradient(135deg,' + p.color[0] + ',' + p.color[1] + ');"></div>' +
+          '<div class="result-nick">' + p.nick + '</div>' +
+          '<div class="result-percent">' + Math.round(p.progress) + '%</div>';
+        resultsList.appendChild(row);
+      });
+    }
+
+    function showFinishedState() {
+      if (showAll) {
+        podium.style.display = 'none';
+        allResults.style.display = 'flex';
+        renderAllResults(currentPlayers, currentFinishOrder);
+      } else {
+        allResults.style.display = 'none';
+        podium.style.display = 'flex';
+        renderPodium(currentPlayers, currentFinishOrder);
+      }
+    }
+
     socket.on('gameState', (data) => {
       currentState = data.state;
       currentPlayers = data.players;
+      currentFinishOrder = data.finishOrder || [];
+      
+      hideAll();
       
       if (data.state === 'waiting') {
         waiting.style.display = 'flex';
         randomField.style.display = 'block';
-        track.style.display = 'none';
-        podium.style.display = 'none';
         renderRandomField(data.players);
       } else if (data.state === 'playing') {
-        waiting.style.display = 'none';
-        randomField.style.display = 'none';
         track.style.display = 'flex';
-        podium.style.display = 'none';
         renderTrack(data.players);
       } else if (data.state === 'finished') {
-        waiting.style.display = 'none';
-        randomField.style.display = 'none';
-        track.style.display = 'none';
-        podium.style.display = 'flex';
-        renderPodium(data.players, data.finishOrder);
+        showFinishedState();
       }
     });
 
@@ -667,7 +878,16 @@ const viewerHTML = `<!DOCTYPE html>
       if (el) {
         const fill = el.querySelector('.bar-fill');
         fill.style.width = player.progress + '%';
-        updateTopThree(currentPlayers.map(p => p.nick === player.nick ? player : p));
+        const idx = currentPlayers.findIndex(p => p.nick === player.nick);
+        if (idx !== -1) currentPlayers[idx] = player;
+        updateTopThree(currentPlayers);
+      }
+    });
+
+    socket.on('resultsMode', (data) => {
+      showAll = data.showAll;
+      if (currentState === 'finished') {
+        showFinishedState();
       }
     });
 
@@ -692,6 +912,7 @@ const viewerHTML = `<!DOCTYPE html>
   </script>
 </body>
 </html>`;
+
 const userHTML = `<!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -824,6 +1045,8 @@ const userHTML = `<!DOCTYPE html>
         }
       } else if (data.state === 'waiting') {
         document.getElementById('status').innerText = '⏳ Ожидание старта...';
+        document.getElementById('progressFill').style.width = '0%';
+        document.getElementById('progressText').innerText = '0%';
       }
     });
 
